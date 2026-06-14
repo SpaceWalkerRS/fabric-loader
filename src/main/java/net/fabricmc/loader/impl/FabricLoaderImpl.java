@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -311,6 +312,9 @@ public final class FabricLoaderImpl extends net.fabricmc.loader.FabricLoader {
 		StringBuilder modListText = new StringBuilder();
 
 		boolean[] lastItemOfNestLevel = new boolean[mods.size()];
+		Set<ModCandidateImpl> loadedMods = mods.stream()
+				.collect(Collectors.toCollection(() ->
+						Collections.newSetFromMap(new IdentityHashMap<>())));
 		List<ModCandidateImpl> topLevelMods = mods.stream()
 				.filter(mod -> mod.getParentMods().isEmpty())
 				.collect(Collectors.toList());
@@ -321,14 +325,14 @@ public final class FabricLoaderImpl extends net.fabricmc.loader.FabricLoader {
 
 			if (lastItem) lastItemOfNestLevel[0] = true;
 
-			dumpModList0(topLevelMods.get(i), modListText, 0, lastItemOfNestLevel);
+			dumpModList0(loadedMods, topLevelMods.get(i), modListText, 0, lastItemOfNestLevel);
 		}
 
 		int modsCount = mods.size();
 		Log.info(LogCategory.GENERAL, "Loading %d mod%s:%n%s", modsCount, modsCount != 1 ? "s" : "", modListText);
 	}
 
-	private void dumpModList0(ModCandidateImpl mod, StringBuilder log, int nestLevel, boolean[] lastItemOfNestLevel) {
+	private void dumpModList0(Set<ModCandidateImpl> loadedMods, ModCandidateImpl mod, StringBuilder log, int nestLevel, boolean[] lastItemOfNestLevel) {
 		if (log.length() > 0) log.append('\n');
 
 		for (int depth = 0; depth < nestLevel; depth++) {
@@ -342,7 +346,9 @@ public final class FabricLoaderImpl extends net.fabricmc.loader.FabricLoader {
 		log.append(' ');
 		log.append(mod.getVersion().getFriendlyString());
 
-		List<ModCandidateImpl> nestedMods = new ArrayList<>(mod.getNestedMods());
+		List<ModCandidateImpl> nestedMods = mod.getNestedMods().stream()
+				.filter(loadedMods::contains)
+				.collect(Collectors.toList());
 		nestedMods.sort(Comparator.comparing(nestedMod -> nestedMod.getMetadata().getId()));
 
 		if (!nestedMods.isEmpty()) {
@@ -356,7 +362,7 @@ public final class FabricLoaderImpl extends net.fabricmc.loader.FabricLoader {
 
 				if (lastItem) lastItemOfNestLevel[nestLevel+1] = true;
 
-				dumpModList0(nestedMod, log, nestLevel + 1, lastItemOfNestLevel);
+				dumpModList0(loadedMods, nestedMod, log, nestLevel + 1, lastItemOfNestLevel);
 
 				if (lastItem) lastItemOfNestLevel[nestLevel+1] = false;
 			}
